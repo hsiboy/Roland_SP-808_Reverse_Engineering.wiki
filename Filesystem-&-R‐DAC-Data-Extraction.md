@@ -1,19 +1,16 @@
-# Filesystem and R-DAC Analysis
+# R-DAC Decoding & Filesystem Logic
 
-The SP-808 utilizes a proprietary "Virtual Memory" architecture, treating the Zip disk as real-time RAM for audio streaming.
+Based on the work by Randy Gordon (`randygordon/rdac`), we now have a clearer understanding of how the SP-808 handles audio data at the bit level.
 
-## 1. Disk Geometry and Capacity
-Analysis of native disk images confirms a 96 MiB (100,663,296 bytes) footprint for standard Zip 100 media. 
-* **Sector Size:** 512 bytes.
-* **Total Sectors:** ~196,608.
-* **Critical Note:** To prevent system crashes on modern media >250MB, the firmware may require "Capacity Clamping" to report a fixed sector count to the OS.
+## 1. The R-DAC Algorithm
+R-DAC is a frame-based compression scheme. Unlike standard PCM, it uses:
+* **Bit-Packing:** Audio samples are packed into 424-byte frames (for 44.1kHz).
+* **Difference Encoding:** It stores the changes between samples rather than absolute values, which is why "Entropy" is so high.
 
-## 2. R-DAC (Roland Digital Audio Coding)
-Audio is stored in high-entropy blocks (>7.2) using the R-DAC perceptual coding scheme.
-* **Compression Ratio:** Approximately 3:1 or 4:1, reducing bandwidth to ~0.35 MB/s for 4 stereo tracks.
-* **Data Layout:** Unlike standard FAT32, the SP-808 likely uses contiguous block allocation to maintain the strict timing required for real-time streaming.
+## 2. The "Custom FAT" Scramble
+The SP-808 doesn't use a standard File Allocation Table. It uses a "Scrambled FAT" where:
+* File entries are stored in a non-linear way across the first few sectors.
+* The "Song" files (`.VR1`, `.VS2`) act as the master index for the raw audio blocks.
 
-## 3. Findings from Forensic Peeking
-Using `sp808_peek.py`, we have identified key metadata headers:
-* **Project Metadata:** Found at LBA [TODI Insert LBA here].
-* **Sample Names:** Visible in ASCII at LBA [TODO Insert LBA here].
+## 3. Byte-Swapping (The Big/Little Endian Trap)
+A critical discovery in the `rdac` source code is that Roland often swaps bytes within a 16-bit word when writing to the ATAPI bus. This explains why standard hex editors show "garbage" even when we find a known string.
